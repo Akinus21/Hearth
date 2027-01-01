@@ -32,7 +32,7 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
     Application, ApplicationWindow, Box as GtkBox, Button, CssProvider, FlowBox,
-    FlowBoxChild, HeaderBar, Image, Label, Orientation, ScrolledWindow,
+    FlowBoxChild, HeaderBar, Image, Label, Orientation, Picture, ScrolledWindow,
     SearchEntry, ToggleButton, Window,
 };
 
@@ -322,7 +322,9 @@ fn gen_tile(item: &Item) -> GtkBox {
     let inner: gtk4::Widget = match &item.icon {
         Some(icon) if icon.contains('/') => {
             match gtk4::gdk_pixbuf::Pixbuf::from_file_at_scale(icon, 88, 88, true) {
-                Ok(pix) => Image::from_pixbuf(Some(&pix)).upcast(),
+                // Paintable storage, not pixbuf storage —
+                // same icon-sizing trap as the artwork path.
+                Ok(pix) => Image::from_paintable(Some(&gtk4::gdk::Texture::for_pixbuf(&pix))).upcast(),
                 Err(_) => {
                     let img = Image::from_file(icon);
                     img.set_pixel_size(88);
@@ -366,10 +368,20 @@ fn make_tile(ui: &Rc<Ui>, st: &Shared, item: &Item, idx: usize) -> FlowBoxChild 
     if let Some(path) = &item.artwork {
         match gtk4::gdk_pixbuf::Pixbuf::from_file_at_scale(path, ART_W, ART_H, true) {
             Ok(pix) => {
-                let img = Image::from_pixbuf(Some(&pix));
-                img.set_size_request(ART_W, ART_H);
-                img.set_halign(gtk4::Align::Center);
-                v.append(&img);
+                // Display via a texture paintable on a
+                // GtkPicture: GtkImage's pixbuf storage is
+                // icon-sized by GTK (an inherited ~16-32px
+                // icon size), which shrank full capsules to
+                // thumbnails on the device. A texture's
+                // intrinsic size IS the scaled pixbuf size,
+                // and the Picture fills its allocation with
+                // it — no icon semantics, no intrinsic-size
+                // blowup.
+                let tex = gtk4::gdk::Texture::for_pixbuf(&pix);
+                let pic = Picture::for_paintable(&tex);
+                pic.set_size_request(ART_W, ART_H);
+                pic.set_halign(gtk4::Align::Center);
+                v.append(&pic);
             }
             Err(_) => v.append(&gen_tile(item)),
         }
