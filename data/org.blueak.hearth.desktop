@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hearth
+Comment=Console-style launcher for Niello Handheld
+Exec=hearth
+Icon=hearth
+Terminal=false
+Categories=Utility;
+Keywords=launcher;games;apps;console;

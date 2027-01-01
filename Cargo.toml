@@ -1,0 +1,20 @@
+[package]
+name = "hearth"
+version = "0.1.0"
+edition = "2021"
+description = "Console-style launcher for Niello Handheld"
+license = "MIT"
+repository = "https://github.com/Akinus21/Hearth"
+
+[dependencies]
+gtk4 = ">=0.11, <=0.11.2"
+gdk4 = ">=0.11, <=0.11.2"
+gsk4 = ">=0.11, <=0.11.2"
+glib = "0.22"
+gio = "0.22"
+# Pin the -sys crates the same as gtk4 0.11.2 (mirrors Iron): newer
+# 0.11.x -sys releases gate FFI symbols gtk4 0.11.2 calls
+# unconditionally, so a fresh resolve otherwise fails to compile.
+gtk4-sys = ">=0.11, <=0.11.2"
+gdk4-sys = ">=0.11, <=0.11.2"
+gsk4-sys = ">=0.11, <=0.11.2"
