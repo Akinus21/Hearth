@@ -32,7 +32,7 @@ use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{
     Application, ApplicationWindow, Box as GtkBox, Button, CssProvider, FlowBox,
-    FlowBoxChild, HeaderBar, Image, Label, Orientation, Picture, ScrolledWindow,
+    FlowBoxChild, HeaderBar, Image, Label, Orientation, ScrolledWindow,
     SearchEntry, ToggleButton, Window,
 };
 
@@ -175,7 +175,9 @@ fn build_ui(app: &Application) {
     window.set_titlebar(Some(&header));
 
     let flow = FlowBox::new();
-    flow.set_homogeneous(true);
+    // Not homogeneous: homogeneous sizing keys every tile to
+    // the largest child's natural size (see make_tile).
+    flow.set_homogeneous(false);
     flow.set_selection_mode(gtk4::SelectionMode::None);
     flow.set_column_spacing(GRID_SPACING);
     flow.set_row_spacing(GRID_SPACING);
@@ -307,6 +309,44 @@ fn rebuild(ui: &Rc<Ui>, st: &Shared) {
     scroll_to_selection(ui, st);
 }
 
+/// The generated tile for items without artwork: the themed
+/// icon (file icons pre-scaled like artwork, for the same
+/// natural-size reason) or the item's initial glyph, centred
+/// on the surface-colour art box.
+fn gen_tile(item: &Item) -> GtkBox {
+    let gen = GtkBox::new(Orientation::Vertical, 0);
+    gen.add_css_class("gen-tile");
+    gen.set_size_request(ART_W, ART_H);
+    gen.set_halign(gtk4::Align::Center);
+    gen.set_valign(gtk4::Align::Center);
+    let inner: gtk4::Widget = match &item.icon {
+        Some(icon) if icon.contains('/') => {
+            match gtk4::gdk_pixbuf::Pixbuf::from_file_at_scale(icon, 88, 88, true) {
+                Ok(pix) => Image::from_pixbuf(Some(&pix)).upcast(),
+                Err(_) => {
+                    let img = Image::from_file(icon);
+                    img.set_pixel_size(88);
+                    img.upcast()
+                }
+            }
+        }
+        Some(icon) => {
+            let img = Image::from_icon_name(icon);
+            img.set_pixel_size(88);
+            img.upcast()
+        }
+        None => {
+            let l = Label::new(Some(&item.initial()));
+            l.add_css_class("gen-initial");
+            l.upcast()
+        }
+    };
+    inner.set_vexpand(true);
+    inner.set_valign(gtk4::Align::Center);
+    gen.append(&inner);
+    gen
+}
+
 fn make_tile(ui: &Rc<Ui>, st: &Shared, item: &Item, idx: usize) -> FlowBoxChild {
     let btn = Button::new();
     btn.add_css_class("tile");
@@ -315,38 +355,26 @@ fn make_tile(ui: &Rc<Ui>, st: &Shared, item: &Item, idx: usize) -> FlowBoxChild 
 
     // Art area: artwork, else themed icon on a generated tile,
     // else a generated tile with the initial glyph.
+    //
+    // Artwork loads as a pixbuf PRE-SCALED to the art box: a
+    // GtkPicture (or a file GtkImage) reports the image's
+    // intrinsic size as its natural size, and one 1920px hero
+    // image in the catalog then stretches every homogeneous
+    // FlowBox line to a single full-width tile (found on the
+    // device, Dec 31, 2026). A scaled pixbuf reports exactly
+    // the art-box size, so tile geometry stays the design's.
     if let Some(path) = &item.artwork {
-        let pic = Picture::for_filename(path);
-        pic.set_size_request(ART_W, ART_H);
-        pic.set_halign(gtk4::Align::Center);
-        v.append(&pic);
+        match gtk4::gdk_pixbuf::Pixbuf::from_file_at_scale(path, ART_W, ART_H, true) {
+            Ok(pix) => {
+                let img = Image::from_pixbuf(Some(&pix));
+                img.set_size_request(ART_W, ART_H);
+                img.set_halign(gtk4::Align::Center);
+                v.append(&img);
+            }
+            Err(_) => v.append(&gen_tile(item)),
+        }
     } else {
-        let gen = GtkBox::new(Orientation::Vertical, 0);
-        gen.add_css_class("gen-tile");
-        gen.set_size_request(ART_W, ART_H);
-        gen.set_halign(gtk4::Align::Center);
-        gen.set_valign(gtk4::Align::Center);
-        let inner: gtk4::Widget = match &item.icon {
-            Some(icon) if icon.contains('/') => {
-                let img = Image::from_file(icon);
-                img.set_pixel_size(88);
-                img.upcast()
-            }
-            Some(icon) => {
-                let img = Image::from_icon_name(icon);
-                img.set_pixel_size(88);
-                img.upcast()
-            }
-            None => {
-                let l = Label::new(Some(&item.initial()));
-                l.add_css_class("gen-initial");
-                l.upcast()
-            }
-        };
-        inner.set_vexpand(true);
-        inner.set_valign(gtk4::Align::Center);
-        gen.append(&inner);
-        v.append(&gen);
+        v.append(&gen_tile(item));
     }
 
     // Name row: name + favourite star.
